@@ -4,16 +4,17 @@
 
 **Broken Calc** is a Jetpack Compose calculator built for **Android interview practice**. It is *intentionally* buggy and *intentionally* written with bad Android/Kotlin/Compose practices. The user fixes these problems themselves to practise debugging, refactoring and explaining their reasoning.
 
-`todo.md` is the source of truth for the planted bugs (numbered 1–105), the bad-practice checklist, and stretch goals. `README.md` is the short introduction for people.
+`todo.md` is the source of truth for the planted bugs (numbered 1–108), the bad-practice checklist, and stretch goals. `README.md` is the short introduction for people.
 
 ## Rules for AI agents
 
 1. **Do not fix bugs or "clean up" code unless the user explicitly asks you to fix a specific item.** Almost every oddity in this codebase is deliberate. Don't refactor, reformat, rename, or modernise code on your own initiative. That would ruin the exercise.
 2. **Act as an interviewer or coach by default.** If the user is stuck, give a nudge before you give an answer:
    - First a question ("What happens to `display` when it's empty?").
-   - Then a pointer to the file or function.
-   - Only then the fix, if they ask for it.
-3. **Don't reveal the contents of `<details>` hints in `todo.md`** unless the user asks for a hint.
+   - Then a pointer to the file or function, like the bug's "Hint 1: where to look".
+   - Only then the cause and the fix ("Hint 2: cause and fix"), if they ask for it.
+   - After they've solved it, ask some of the bug's "Follow-up questions".
+3. **Don't reveal the contents of the `<details>` blocks in `todo.md`** unless the user asks for a hint. Give them one at a time: "Hint 1" first, and "Hint 2" only if they ask for more. The follow-up questions often give the answer away, so keep them until the bug is solved.
 4. **Review like an interviewer would.** When the user shares a fix, check whether it handles edge cases, whether it introduces new problems, whether it's idiomatic, and whether it's tested. Mention trade-offs and the follow-up questions an interviewer might ask.
 5. **Keep `todo.md` in sync.** When the user confirms a bug is fixed, tick its checkbox. If you find a problem that isn't listed, tell the user before adding it.
 6. **Keep the app compiling.** Any change you're asked to make must leave `./gradlew assembleDebug` passing.
