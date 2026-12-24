@@ -1314,6 +1314,73 @@ Both tabs use a `LazyColumn` (`PriceListDialog.kt`), and the items live in `Pric
 - [ ] Delete with a swipe (`SwipeToDismissBox`), with an "Undo" snackbar that puts the item back in the same place.
 - [ ] Write Compose UI tests for #109, #110 and #112. `performScrollToIndex` and `performScrollToKey` help. Which of these bugs would a test with three items miss?
 
+## Sign-in, retries and timeouts
+
+Long-press `M−` on the keypad to open **Cloud sync**. It signs in to a pretend account and uploads or downloads your history. The networking code is in `CloudApi.kt` (Retrofit, OkHttp, tokens) and `CloudSync.kt` (what each button does). The state is in `CloudSyncViewModel.kt`.
+
+There is no real server. `CloudServer.kt` and `CloudServerSocket.kt` pretend to be one inside the app, so this works offline and without the `INTERNET` permission. **Those two files are not part of the exercise. Don't change them to fix a bug.** The comment at the top of `CloudServer.kt` is the API documentation, so read it like you would read a backend team's docs. OkHttp itself is real: interceptors, an `Authenticator`, timeouts and cancelling all work as usual.
+
+Good to know:
+
+- Watch both sides with `adb logcat -s CloudServer CloudSync`. `CloudServer` lines are what the server received and answered.
+- An access token works for 30 seconds. A refresh token works once.
+- Every tap on **Upload history** adds your whole history to what the server already has. That part is on purpose.
+- The bottom row of the dialog changes how the server behaves. **Slow once** makes the next answer take 5 seconds. **Busy** makes the server answer `503 Service Unavailable` for a while. Both go back to **Normal** by themselves.
+- The server keeps everything in memory. Force-stop the app to start again with an empty server.
+
+> ⚠️ The calculator clears its display after 30 seconds (#30). That's fine here, because the dialog stays open.
+
+- [ ] **113. 30 seconds after you sign in, uploads and downloads stop working** · Medium
+  - Steps: force-stop and reopen the app. Type `1+1=`, then long-press `M−`. Tap **Sign in as demo**, then **Download**. Leave the dialog open for 30 seconds and tap **Download** again. Try **Upload history** too.
+  - Expected: both keep working. The user stays signed in.
+  - Actual: the first download works. After 30 seconds, every upload and download shows "Something went wrong (401)". It only works again after **Sign out** and **Sign in as demo**.
+  <details><summary>Hint 1: where to look</summary>Compare the <code>CloudServer</code> log lines of the first download and the second one. What does the server say about the token? Read in the API docs what the app can do about that. Then look in <code>CloudApi.kt</code> and <code>CloudSync.kt</code>: which code reacts to that answer?</details>
+  <details><summary>Hint 2: cause and fix</summary>The access token has expired, so the server answers 401. <code>TokenInterceptor</code> only adds the token, and nothing handles the 401, even though the app has a refresh token. Add an OkHttp <code>Authenticator</code> to <code>CloudClient</code>. OkHttp calls it on every 401. In <code>authenticate()</code>, get new tokens with <code>auth/refresh</code>, save them in <code>Session</code>, and return <code>response.request</code> with the new <code>Authorization</code> header. OkHttp then sends the request again, and the user notices nothing. <code>authenticate()</code> isn't a <code>suspend</code> function, so <code>runBlocking</code> is acceptable there: it runs on an OkHttp thread, not on the main thread. Two traps: return <code>null</code> if <code>response.priorResponse</code> isn't <code>null</code>, or a token that is always rejected gives you up to 20 refreshes in a row before OkHttp gives up. And send the refresh request with a second <code>OkHttpClient</code> that doesn't have this authenticator, or a rejected refresh calls the authenticator again.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>What is the difference between an <code>Authenticator</code> and an <code>Interceptor</code>, and between 401 and 403? The app knows when the token expires, so why isn't it enough to check the clock before each request? What should the user see when the refresh token is rejected too? Where would you store the tokens, and what happens to them after process death? Why have a short access token and a long refresh token at all?</details>
+
+- [ ] **114. "Check account" signs you out if you've been signed in for a while** · Hard
+  - Steps: force-stop and reopen the app. Long-press `M−`, tap **Sign in as demo**, then **Check account**. Leave the dialog open for 30 seconds and tap **Check account** again.
+  - Expected: it shows "demo: 2 devices, 0 entries" both times.
+  - Actual: the first time works. The second time says "You've been signed out. Please sign in again." It happens every time.
+  <details><summary>Hint 1: where to look</summary>Look at the log for the second tap. How many times does the app call <code>auth/refresh</code>, and which refresh token does it send each time? Then read <code>accountInfo()</code> in <code>CloudSync.kt</code>, and the rule about refresh tokens in the API docs.</details>
+  <details><summary>Hint 2: cause and fix</summary>This is a race condition. <code>accountInfo()</code> starts three coroutines, and all three see an expired token before any new one has arrived. So all three refresh with the same refresh token. The server accepts the first one and rejects the others, because the token works only once, and the app treats that as "signed out". Only one refresh may run at a time, and the others must wait for its result ("single flight"). Put the whole body of <code>refreshIfExpired()</code> inside <code>mutex.withLock { }</code>. The expiry check must be <b>inside</b> the lock: a coroutine that has waited then sees the new token and returns. If you fixed #113 with an <code>Authenticator</code>, it has the same problem when several requests get a 401 together (without <code>refreshIfExpired()</code>, you see "Something went wrong (401)" instead of the sign-out). There, use <code>synchronized</code>, and only refresh if the failed request's <code>Authorization</code> header still has the current token. If it has an older one, just send the request again with the current token.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>All three coroutines run on the main thread. How can they still race? Why a coroutine <code>Mutex</code> here and not <code>synchronized</code>? What goes wrong if the expiry check is outside the lock? Refreshing once before the three <code>async</code> calls also fixes this screen, so why is that a weaker fix? Now you may have two places that refresh, <code>refreshIfExpired()</code> and the <code>Authenticator</code>. How do you make sure they don't race with each other? What happens if the server accepts the refresh, but its answer never reaches the phone? Why do servers use refresh tokens that work only once?</details>
+
+- [ ] **115. On a slow connection, one upload puts every entry on the server twice** · Medium
+  - Steps: force-stop and reopen the app. Type `1+1=`, `C`, `2+2=`, `C`, `3+3=`. Long-press `M−` and tap **Sign in as demo**. Tap **Slow once**, then tap **Upload history** one time. Wait about 4 seconds, then tap **Download**.
+  - Expected: "Uploaded 3 entries. The server now has 3."
+  - Actual: "Uploaded 3 entries. The server now has 6." The download shows every entry twice. Without **Slow once**, the same upload is fine.
+  <details><summary>Hint 1: where to look</summary>You tapped once. How many <code>POST /history</code> lines are in the <code>CloudServer</code> log, and what did the server answer to each one? Now find the <code>CloudSync</code> line between them, and the code that writes it. When the app gives up waiting, what does it know about the first request?</details>
+  <details><summary>Hint 2: cause and fix</summary>The client waits 3 seconds (<code>readTimeout</code>), and the server needs 5. A timeout doesn't mean that the request failed. It means that you don't know. Here the server had already saved the entries, and only the answer was late. <code>upload()</code> then sends the same POST again, and POST isn't idempotent: doing it twice isn't the same as doing it once. Keep the retry, but let the server recognise it. Create one key per upload with <code>UUID.randomUUID().toString()</code> <b>before</b> the loop, and send it with every attempt in the <code>Idempotency-Key</code> header (<code>@Header("Idempotency-Key")</code> in <code>CloudApi</code>). The server then gives the first answer again and adds nothing. A new key for each attempt fixes nothing.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>Which HTTP methods are idempotent, and which are safe to retry? Why is a longer timeout not a real fix? What if you removed the retry instead? What if the app is killed between the two attempts: where would the key have to live? How would you design the API so it doesn't need a key at all (for example <code>PUT</code> with an id for each entry)? OkHttp can retry by itself (<code>retryOnConnectionFailure</code>). Why didn't it retry here?</details>
+
+- [ ] **116. When the server is busy, "Download" never finishes** · Medium
+  - Steps: force-stop and reopen the app. Long-press `M−` and tap **Sign in as demo**. Tap **Busy**, then **Download**. Wait 10 seconds. Tap **Close**, wait a few seconds, and open Cloud sync again.
+  - Expected: the download works after a few seconds, or it stops with a clear error.
+  - Actual: the spinner never stops. The log shows `GET /history … -> 503` about 6 times per second, also while the dialog is closed. When you open it again, the spinner is still there and all the buttons above it are disabled, including **Sign out**.
+  <details><summary>Hint 1: where to look</summary>Keep the log open while the spinner is showing. How many requests does the app send per second? Look at the headers in the API docs for a 503, and at what ends the busy period. Then read the loop in <code>download()</code>: what makes it stop, and what makes it wait?</details>
+  <details><summary>Hint 2: cause and fix</summary><code>download()</code> tries again immediately and forever. The server is busy because of too many requests, and it only recovers when it gets 2 seconds of quiet, so the retries themselves keep it busy. Wait before each new attempt, and stop after a few. The server says how long to wait in the <code>Retry-After</code> header: <code>delay()</code> for that many seconds. If the header is missing, use exponential backoff (1 s, 2 s, 4 s…). After 5 attempts, for example, throw the <code>HttpException</code>, so the user gets an error instead of a spinner. The loop also keeps running after you close the dialog, because it runs in the <code>viewModelScope</code> of a ViewModel that belongs to the Activity.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>What is jitter, and why does it matter when thousands of phones retry at the same moment? Which errors are worth a retry (503, 429, timeout), and which aren't (400, 404)? Would you put the retry in an interceptor, in the repository, or in a Flow with <code>retryWhen</code>? Should closing the dialog cancel the download? Should it cancel an upload? When is WorkManager with <code>setBackoffCriteria</code> a better choice than a loop?</details>
+
+**Bad practices in this area**
+
+- [ ] `Session` is a global object with public `var`s. Any code can change the tokens, from any thread, and the UI has its own copy of "signed in" (`signedIn`) that can get out of step.
+- [ ] The app writes its tokens to logcat ("Signed in with access-1", "refreshing with refresh-1"). Never log real tokens.
+- [ ] `CloudClient` and `CloudSync` are global objects, although the project has Hilt. You can't replace them with a fake in a test. `CloudClient` also builds a second `OkHttpClient` with its own thread pool, instead of sharing one with `newBuilder()`.
+- [ ] `TokenInterceptor` also adds the `Authorization` header to `auth/login` and `auth/refresh`, which don't need it.
+- [ ] `api.download()` returns `Response<T>` and the other calls return the body directly, so errors are handled in two different ways.
+- [ ] Two hand-written retry loops in one file, with different rules.
+- [ ] Users see raw status codes ("Something went wrong (401)"), and every `IOException` becomes "Can't reach the server".
+- [ ] A testing control (the "Pretend the server is" row) is in the production dialog. It belongs in a debug build.
+- [ ] Another hidden long-press controlled by a global flag (`showCloudSync`), with no accessibility action. All strings are hard-coded.
+
+**Stretch goals**
+
+- [ ] Write JVM tests with `MockWebServer` (already a test dependency): a 401 followed by a refresh, three parallel requests with exactly one refresh, and an upload that times out and sends the same `Idempotency-Key` twice.
+- [ ] Move the retry rules into one function, for example `retryWithBackoff(maxAttempts) { … }`, with exponential backoff and jitter. Test it with `runTest` and virtual time.
+- [ ] Do the upload with WorkManager, so it finishes even if the user closes the app. Where do you keep the idempotency key between attempts?
+- [ ] Send only the entries that are new since the last upload. What has to change in the API to make that safe?
+
 ## Build setup
 
 This one isn't a bug: the app works the same before and after. But "how do you manage dependencies in a multi-module project?" is a common interview question, and this build is a good example of what goes wrong without a plan. There's no `gradle/libs.versions.toml`. `app/build.gradle.kts` has 37 dependencies with a hard-coded version, and the root `build.gradle.kts` has 7 plugins, each with its own version. Many versions are copied by hand: Room `2.7.2` and Hilt `2.57.1` each appear five times across the two files and lifecycle `2.9.2` four times, Kotlin `2.2.10` is in three plugins and inside the KSP version, and the Compose BOM version is written twice.

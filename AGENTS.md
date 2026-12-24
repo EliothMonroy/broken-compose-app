@@ -73,6 +73,12 @@ app/src/main/java/com/interviewprep/brokencalc/
 ├── ConverterDialog.kt      # currency converter dialog (bugs #58–#62)
 ├── RatesApi.kt             # Retrofit API, @Serializable models, rate cache
 ├── NetworkModule.kt        # Hilt: OkHttp, Retrofit, RatesApi
+├── CloudSyncDialog.kt      # Cloud sync dialog (long-press M−)
+├── CloudSyncViewModel.kt   # Cloud sync UiState + actions
+├── CloudSync.kt            # sign-in, upload, download, account info, token refresh (bugs #113–#116)
+├── CloudApi.kt             # Retrofit API + models, Session (tokens), TokenInterceptor, CloudClient
+├── CloudServer.kt          # pretend server: correct on purpose, not part of the exercise, don't change it
+├── CloudServerSocket.kt    # in-memory "network" between OkHttp and CloudServer, also not part of the exercise
 ├── ShakeToClear.kt         # accelerometer shake-to-clear (lifecycle bugs #63–#67)
 ├── WelcomeBack.kt          # "Welcome back" toast, lifecycle observer
 ├── UsageTimer.kt           # "Active time" ticker
