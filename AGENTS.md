@@ -83,6 +83,8 @@ app/src/main/java/com/interviewprep/brokencalc/
 ├── Accessibility.kt        # display semantics, keypad text size (a11y/i18n bugs #78–#82)
 ├── TipSplitViewModel.kt    # Tip & split UiState + events (UI state bugs #83–#87)
 ├── TipSplitDialog.kt       # Tip & split dialog (long-press %)
+├── PriceListViewModel.kt   # price list items, quantities, total
+├── PriceListDialog.kt      # Price list dialog (long-press M+), two LazyColumns (lazy list bugs #109–#112)
 │  History
 ├── History.kt              # HistoryManager (prefs, callbackFlow), HistoryList, async stats
 ├── HistoryNav.kt           # Navigation Compose NavHost: list → detail (bugs #48–#52)

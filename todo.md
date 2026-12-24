@@ -1255,6 +1255,65 @@ Three small features that all run on `appScope`. Settings has a **Reset** sectio
 
 - [ ] Send analytics in batches: buffer events in a `Channel` and upload 10 at a time, or every 5 seconds, whichever comes first.
 
+## Lazy lists
+
+**Long-press `M+`** to open the **Price list**. It has two tabs. **List** has about 30 items. Each row has a tick (it's in the cart), a price, `−` and `+` for the quantity, and `✕` to delete it. You can add your own items, and they go to the top. The total is at the bottom, and **Insert total** puts it on the calculator. **Compare** shows every price, sorted A–Z, cheapest first or dearest first. Tap a price there to use it on the calculator.
+
+Both tabs use a `LazyColumn` (`PriceListDialog.kt`), and the items live in `PriceListViewModel.kt`. These are the only lazy lists in the app. The bugs cover item keys, where row state lives, and the scroll position.
+
+> ⚠️ #109 and #110 are both in the **List** tab, and #109 moves the quantities as well as the ticks. So watch only the **ticks** for #109. For #110, only scroll: don't add or delete anything. #111 and #112 are both in **Compare**. #111 crashes the app, and the list starts fresh after a restart, so items you added are gone.
+
+- [ ] **109. Deleting or adding an item moves the ticks to other items** · Medium
+  - Steps: long-press `M+` and tick `Eggs`. Delete `Milk`, the row above it, with `✕`. Then start again (force-stop the app and open it), tick `Milk`, and add an item `Jam` with price `2`.
+  - Expected: `Eggs` stays ticked after the delete. `Milk` stays ticked after the add, and `Jam` is not ticked.
+  - Actual: after the delete, `Eggs` has no tick and `Bread` is ticked. After the add, `Jam` is ticked and `Milk` isn't. The tick stays at the same place on the screen while the items move.
+  <details><summary>Hint 1: where to look</summary>Look at the <code>items(…)</code> call in <code>ItemList</code>. How does the list know that a row is still the same item after the items move? Compare it with the other <code>LazyColumn</code> in the file.</details>
+  <details><summary>Hint 2: cause and fix</summary>Without a <code>key</code>, a <code>LazyColumn</code> uses the position as the identity of a row. Everything the row remembers belongs to "row 1", not to "Eggs". When <code>Milk</code> is deleted, <code>Bread</code> becomes row 1 and gets the tick. Give each row a stable, unique key: <code>items(vm.items, key = { it.id })</code>. Now the state moves with the item. After this fix, an item you add while you're at the top lands just <b>above</b> the first visible row, so you have to scroll up to see it. That has the same cause as #112.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>Why would <code>key = { it.hashCode() }</code> or the index be a bad key? Which types can a key have on Android, and why? After the fix, the ticks still disappear when you open Compare and come back, even though they use <code>rememberSaveable</code>. Why? What does <code>Modifier.animateItem()</code> need to work? What is <code>contentType</code> for, and when does it help?</details>
+
+- [ ] **110. Quantities go back to 0 when you scroll away, but the total still counts them** · Medium
+  - Steps: long-press `M+` and tap `+` on `Milk` three times. The total is `$3.60`. Scroll down until `Milk` is well off the screen, then scroll back to the top. Now tap `+` on `Milk` once more.
+  - Expected: `Milk` still shows `3` after scrolling. The last tap makes it `4`, and the total `$4.80`.
+  - Actual: `Milk` shows `0`, but the total still says `$3.60`. The last tap makes it `1`, and the total drops to `$1.20`. Rotating, or opening Compare and coming back, resets the number in the same way.
+  <details><summary>Hint 1: where to look</summary>Look at <code>quantity</code> in <code>PriceRow</code>, and at what the total is calculated from. What happens to a row in a <code>LazyColumn</code> when it leaves the screen?</details>
+  <details><summary>Hint 2: cause and fix</summary>A <code>LazyColumn</code> only keeps the rows that are on or near the screen. When a row scrolls away it leaves the composition, and everything in <code>remember</code> is lost. The quantity also exists twice: once in the row and once in <code>vm.quantities</code>, and the total uses the second one. Keep only the one in the ViewModel. Pass it in with <code>quantity = vm.quantities[item.id] ?: 0</code>, delete the <code>remember</code>, and have the buttons call <code>onQuantity(quantity + 1)</code> and <code>onQuantity(quantity - 1)</code>. Changing <code>remember</code> to <code>rememberSaveable</code> fixes the scrolling, but there are still two copies, and the number still resets when you open Compare and come back.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>Why does the tick survive scrolling when the quantity doesn't? Where does a <code>LazyColumn</code> keep <code>rememberSaveable</code> values for rows that are off the screen, and what does that cost with 10,000 rows? What else restarts when a row comes back, for example a <code>LaunchedEffect(Unit)</code> or an animation? When is it fine to keep state in a row? If the ticks moved to the ViewModel too, would #109 still need a key?</details>
+
+- [ ] **111. Compare crashes once two items have the same name** · Easy
+  - Steps: long-press `M+`. Add an item `Bread` with price `2` (there's already a `Bread` for `$1.50`). Tap **Compare**. Then open the app again and do the same with `Soap`: open Compare and scroll down.
+  - Expected: Compare shows both items with their prices.
+  - Actual: with `Bread` the app crashes as soon as you tap Compare. With `Soap`, Compare opens fine, and the crash comes when you scroll down to it. Logcat shows `IllegalArgumentException: Key "Bread" was already used. If you are using LazyColumn/Row please make sure you provide a unique key for each item.`
+  <details><summary>Hint 1: where to look</summary>The exception message says what went wrong. Then look at how <code>CompareList</code> tells the list which row is which.</details>
+  <details><summary>Hint 2: cause and fix</summary>The key is <code>it.name</code>, and nothing stops two items from having the same name. Two rows with the same key can't be in the list at the same time, so Compose throws. Use something that is unique by design: <code>key = { it.id }</code>. Blocking duplicate names would also stop this crash, but the same item at two prices is a fair thing to compare.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>Why does the crash only come when both rows are on or near the screen, and what does that mean for your tests? Where would you get a key if the server sends no id? Paging can load the same item twice while the data changes. What would you do about it? Is it better to crash here, or to remove duplicates quietly with <code>distinctBy</code>?</details>
+
+- [ ] **112. Tapping "Cheapest" doesn't show the cheapest items** · Medium
+  - Steps: long-press `M+` and tap **Compare**. The list starts with `Apples`. Without scrolling, tap **Cheapest**, then **Dearest**.
+  - Expected: the list starts at the top each time: `Water` (`$0.45`) for Cheapest and `Olive oil` (`$7.90`) for Dearest.
+  - Actual: `Apples` stays the first row you see, both times. Under it are `Juice`, `Tea` and `Butter` for Cheapest, and `Potatoes`, `Chocolate` and `Rice` for Dearest. The sorting is right, but you have to scroll up to find `Water` or `Olive oil`.
+  <details><summary>Hint 1: where to look</summary>The sorting in <code>CompareList</code> is fine. Scroll up after you tap Cheapest and see what's there. What does the <code>LazyColumn</code> try to keep in place when its items move?</details>
+  <details><summary>Hint 2: cause and fix</summary>When a list has keys, the <code>LazyColumn</code> remembers the key of the first visible row and follows it. That's what you want when new items arrive above the row someone is reading, but not after a new sort. Create the state with <code>rememberLazyListState()</code>, pass it to the <code>LazyColumn</code>, and call <code>listState.requestScrollToItem(0)</code> in the chip's <code>onClick</code>, next to <code>sort = option</code>. A <code>LaunchedEffect(sort) { listState.scrollToItem(0) }</code> works too, but it also runs when the list first appears, so it would throw away a restored scroll position. Removing the key looks like a fix too, but only while the list is at the top. If you've scrolled down, a new sort still leaves you in the middle.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>What's the difference between <code>scrollToItem</code>, <code>animateScrollToItem</code> and <code>requestScrollToItem</code>? Which of them suspend? In a chat or a feed, when should the list jump to a new item, and when should it stay where it is? How would you show a "3 new items" button without recomposing on every scrolled pixel (see #69)?</details>
+
+**Bad practices in this area**
+
+- [ ] `PriceListDialog`, `AddItemRow`, `ItemList` and `CompareList` all take the whole `PriceListViewModel`, so none of them can be previewed or tested on their own.
+- [ ] `items` and `quantities` are public and mutable, so any composable can change them. `ItemList` writes to `quantities` directly.
+- [ ] `CompareList` sorts the list inside the composable, on every recomposition and sometimes twice. Sort in the ViewModel, or use `remember` with the right keys.
+- [ ] The tab and the sort order are strings (`"list"`, `"Cheapest"`), and the label on the chip is also the value the code compares with.
+- [ ] A price that isn't a number silently becomes `0.0`. Prices are `Double`, and the total is rounded by hand to hide the errors.
+- [ ] `−`, `+` and `✕` are small `Text`s with `clickable`: they're smaller than 48 dp and have no button role. TalkBack can't say which item they belong to.
+- [ ] Delete has no confirmation and no undo.
+- [ ] The list is only in memory, so everything you add is gone after a restart.
+- [ ] Another hidden long-press with a global flag (`showPriceList`).
+
+**Stretch goals**
+
+- [ ] Animate adds, deletes and sorts with `Modifier.animateItem()`, then remove the keys and see what changes.
+- [ ] Group the items under sticky headers (`stickyHeader`), with a different `contentType` for headers and rows.
+- [ ] Delete with a swipe (`SwipeToDismissBox`), with an "Undo" snackbar that puts the item back in the same place.
+- [ ] Write Compose UI tests for #109, #110 and #112. `performScrollToIndex` and `performScrollToKey` help. Which of these bugs would a test with three items miss?
+
 ## Build setup
 
 This one isn't a bug: the app works the same before and after. But "how do you manage dependencies in a multi-module project?" is a common interview question, and this build is a good example of what goes wrong without a plan. There's no `gradle/libs.versions.toml`. `app/build.gradle.kts` has 37 dependencies with a hard-coded version, and the root `build.gradle.kts` has 7 plugins, each with its own version. Many versions are copied by hand: Room `2.7.2` and Hilt `2.57.1` each appear five times across the two files and lifecycle `2.9.2` four times, Kotlin `2.2.10` is in three plugins and inside the KSP version, and the Compose BOM version is written twice.
