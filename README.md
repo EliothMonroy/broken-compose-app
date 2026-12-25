@@ -32,6 +32,7 @@ A Jetpack Compose calculator for Android that is **broken on purpose**. It has 1
 | Adaptive UI | #98–#102 |
 | Jobs and hot flows | #103–#105 |
 | Lazy lists (`LazyColumn`) | #109–#112 |
+| Sign-in, retries and timeouts | #113–#116 |
 
 `todo.md` also has a build exercise (migrating to a version catalog), a list of bad practices to refactor, and some stretch goals.
 
