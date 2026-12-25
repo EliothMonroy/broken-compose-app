@@ -34,18 +34,19 @@ These three get in the way of almost everything else, so fix them before you sta
 
 **Core path**
 
-Short on time? These 32 bugs cover what interviewers ask about most. They're in an order that works: no fix hides a bug that comes later in the path.
+Short on time? These 36 bugs cover what interviewers ask about most. They're in an order that works: no fix hides a bug that comes later in the path.
 
 | Topic | Bugs, in order |
 |---|---|
 | Step 0 | #38, #31, #30 |
 | Testing | #53, #54, #55 |
 | Compose state | #27, #25, #18 |
+| Lazy lists | #109, #110 |
 | ViewModel and dependency injection | #26, #41, #42, #39 |
 | Coroutines | #29, #35, #34, #32, #36, #37 |
 | Flow | #33, #83, #91 |
 | Lifecycle and process death | #64, #65, #66, #67 |
-| Networking | #58, #60, #61 |
+| Networking | #58, #60, #61, #113, #114 |
 | Performance | #68, #69, #71 |
 
 A few tests stay red on this path, because they wait for #9, #14 and #15. #26 or #41 may also stop `CalculatorViewModelTest.kt` from compiling, see the list below. If the job uses Room or Navigation Compose, add #45 and #46, or #50 and #51.
@@ -1514,7 +1515,7 @@ These aren't user-visible bugs, but an interviewer will notice them. Being able 
 - [ ] `String.format` without a `Locale`.
 - [ ] No `@Preview`s.
 - [ ] Very few tests, and some of them are broken (see the Testing section). Most of the app has no tests at all.
-- [ ] Nobody runs lint. `./gradlew lintDebug` fails with 6 errors and about 55 warnings, and most of those errors point straight at bugs in this list. Reading the lint report (`app/build/reports/lint-results-debug.html`) is a fair first move in an interview. Make it part of the build or CI once it's clean.
+- [ ] Nobody runs lint. `./gradlew lintDebug` fails with 6 errors and about 65 warnings, and most of those errors point straight at bugs in this list. Reading the lint report (`app/build/reports/lint-results-debug.html`) is a fair first move in an interview. Make it part of the build or CI once it's clean.
 - [ ] No version catalog (`libs.versions.toml`). Versions are hard-coded in the Gradle files. The **Build setup** section turns this into an exercise.
 - [ ] Manifest uses a platform `android:style` theme and the default system icon. `allowBackup="true"` with no backup rules.
 

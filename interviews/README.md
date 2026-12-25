@@ -15,7 +15,7 @@ You can do them in any order, but each one only works once. If you're new to thi
 ## How to use them
 
 1. **Pick one, and don't read ahead.** Read the file from the top and stop at the first closed block. The closed blocks hold the answers, and you can't forget them once you've read them. In 3, don't look at the patch before you start the timer either.
-2. **Prepare.** Get the app running on an emulator, make a throwaway branch (see below), and clear the app's data with `adb shell pm clear com.interviewprep.brokencalc`.
+2. **Prepare.** Commit or stash any changes of your own first, because the cleanup at the end deletes them. Get the app running on an emulator, make a throwaway branch (see below), and clear the app's data with `adb shell pm clear com.interviewprep.brokencalc`.
 3. **Set a timer** for the time in the table. Stop when it rings, even if you're not finished. Running out of time is useful information too.
 4. **Talk out loud the whole time.** Say what you're looking for, what you expect to see, and why you changed your mind. Record yourself if you're alone.
 5. **Score yourself.** When the time is up, open the answer key and the scoring table at the end of the file. Write down one thing to do differently next time.
