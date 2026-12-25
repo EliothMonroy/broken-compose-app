@@ -26,8 +26,17 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // same key as debug, so installRelease works without a keystore
+            signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    lint {
+        // lint fails on purpose in this project, so it can't be allowed to stop assembleRelease
+        checkReleaseBuilds = false
     }
 
     compileOptions {

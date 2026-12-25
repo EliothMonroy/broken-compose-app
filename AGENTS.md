@@ -39,6 +39,13 @@ adb logcat -s AndroidRuntime     # watch for crashes
 ```
 
 ```bash
+./gradlew installRelease         # minified with R8, signed with the debug key; needed for bugs #117–#119
+$ANDROID_HOME/cmdline-tools/latest/bin/retrace app/build/outputs/mapping/release/mapping.txt crash.txt
+```
+
+`checkReleaseBuilds = false` in `app/build.gradle.kts` is there because a planted lint error would stop `assembleRelease`.
+
+```bash
 ./gradlew testDebugUnitTest          # JVM unit tests (app/src/test)
 ./gradlew connectedDebugAndroidTest  # device/Compose/Hilt tests (app/src/androidTest); uninstalls the app afterwards
 ```
@@ -91,6 +98,8 @@ app/src/main/java/com/interviewprep/brokencalc/
 ├── TipSplitDialog.kt       # Tip & split dialog (long-press %)
 ├── PriceListViewModel.kt   # price list items, quantities, total
 ├── PriceListDialog.kt      # Price list dialog (long-press M+), two LazyColumns (lazy list bugs #109–#112)
+├── NumberBases.kt          # bases, Roman/base 36 formats, saved base, notes from res/raw (release-only bugs #117–#119)
+├── NumberBasesDialog.kt    # Number bases dialog (long-press ±)
 │  History
 ├── History.kt              # HistoryManager (prefs, callbackFlow), HistoryList, async stats
 ├── HistoryNav.kt           # Navigation Compose NavHost: list → detail (bugs #48–#52)
@@ -113,6 +122,8 @@ app/src/main/java/com/interviewprep/brokencalc/
 app/src/test/…              # JVM unit tests (testing bugs #53–#55)
 app/src/androidTest/…       # Compose UI + Hilt tests, HiltTestRunner (testing bugs #56–#57)
 app/src/main/res/values*/   # strings.xml (+ values-es), used by a few screens only
+app/src/main/res/raw/       # notes for the Number bases dialog
+app/proguard-rules.pro      # R8 rules for release, empty on purpose (bugs #117–#119)
 app/schemas/                # exported Room schemas (v1 is needed for bug #47)
 ```
 
