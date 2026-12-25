@@ -1,0 +1,180 @@
+diff --git a/app/src/main/java/com/interviewprep/brokencalc/Notes.kt b/app/src/main/java/com/interviewprep/brokencalc/Notes.kt
+new file mode 100644
+index 0000000..11cae78
+--- /dev/null
++++ b/app/src/main/java/com/interviewprep/brokencalc/Notes.kt
+@@ -0,0 +1,135 @@
++package com.interviewprep.brokencalc
++
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.ViewModel
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import androidx.lifecycle.viewModelScope
++import androidx.lifecycle.viewmodel.compose.viewModel
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import kotlinx.serialization.json.Json
++import java.io.File
++
++/** Keeps the notes in a JSON file: calculation -> note. */
++class NotesStore(private val file: File) {
++
++    // suspend, so reading the file never blocks the UI
++    suspend fun load(): Map<String, String> {
++        return try {
++            Json.decodeFromString<Map<String, String>>(file.readText())
++        } catch (e: Exception) {
++            emptyMap() // no file yet, so there are no notes
++        }
++    }
++
++    suspend fun save(notes: Map<String, String>) {
++        withContext(Dispatchers.IO) {
++            file.writeText(Json.encodeToString(notes))
++        }
++    }
++}
++
++data class NotesUiState(
++    val calculations: List<String> = emptyList(),
++    val notes: Map<String, String> = emptyMap()
++)
++
++class NotesViewModel(private val store: NotesStore) : ViewModel() {
++
++    // newest first, like the History screen
++    private val _state = MutableStateFlow(NotesUiState(calculations = HistoryManager.items.reversed()))
++    val state: StateFlow<NotesUiState> = _state.asStateFlow()
++
++    private var saveJob: Job? = null
++
++    init {
++        viewModelScope.launch {
++            val saved = store.load()
++            _state.value = _state.value.copy(notes = saved)
++        }
++    }
++
++    fun onNoteChange(calculation: String, text: String) {
++        val current = _state.value
++        val notes = if (text.isEmpty()) current.notes - calculation else current.notes + (calculation to text)
++        _state.value = current.copy(notes = notes)
++
++        // wait until the user stops typing, so we don't write the file on every key press
++        saveJob?.cancel()
++        saveJob = viewModelScope.launch {
++            delay(2000)
++            store.save(notes)
++        }
++    }
++
++    override fun onCleared() {
++        // the user left before the 2 seconds were over: save now, so the last edit isn't lost
++        viewModelScope.launch {
++            store.save(_state.value.notes)
++        }
++    }
++}
++
++@Composable
++fun NotesScreen() {
++    val context = LocalContext.current
++    val vm: NotesViewModel = viewModel {
++        NotesViewModel(NotesStore(File(context.filesDir, "notes.json")))
++    }
++    val state by vm.state.collectAsStateWithLifecycle()
++
++    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
++        Text(
++            text = "Notes: ${state.notes.size}",
++            style = MaterialTheme.typography.titleMedium,
++            color = MaterialTheme.colorScheme.onBackground
++        )
++        LazyColumn {
++            // stable keys, so a row keeps its text field when the list changes
++            items(state.calculations, key = { it }) { calculation ->
++                NoteRow(
++                    calculation = calculation,
++                    note = state.notes[calculation] ?: "",
++                    onNoteChange = { vm.onNoteChange(calculation, it) }
++                )
++            }
++        }
++    }
++}
++
++@Composable
++fun NoteRow(calculation: String, note: String, onNoteChange: (String) -> Unit) {
++    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
++        Text(
++            text = calculation,
++            style = MaterialTheme.typography.bodyLarge,
++            color = MaterialTheme.colorScheme.onBackground
++        )
++        OutlinedTextField(
++            value = note,
++            onValueChange = onNoteChange,
++            placeholder = { Text("Add a note") },
++            singleLine = true,
++            modifier = Modifier.fillMaxWidth()
++        )
++    }
++}
+diff --git a/app/src/test/java/com/interviewprep/brokencalc/NotesStoreTest.kt b/app/src/test/java/com/interviewprep/brokencalc/NotesStoreTest.kt
+new file mode 100644
+index 0000000..fee52d2
+--- /dev/null
++++ b/app/src/test/java/com/interviewprep/brokencalc/NotesStoreTest.kt
+@@ -0,0 +1,33 @@
++package com.interviewprep.brokencalc
++
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.test.runTest
++import org.junit.Assert.assertEquals
++import org.junit.Rule
++import org.junit.Test
++import org.junit.rules.TemporaryFolder
++
++class NotesStoreTest {
++
++    @get:Rule
++    val folder = TemporaryFolder()
++
++    @Test
++    fun noFileMeansNoNotes() = runTest {
++        val store = NotesStore(folder.root.resolve("notes.json"))
++        assertEquals(emptyMap<String, String>(), store.load())
++    }
++
++    @Test
++    fun notesAreStillThereAfterARestart() {
++        val file = folder.newFile("notes.json")
++        val notes = mapOf("120+50 = 170" to "paint for the kitchen")
++
++        CoroutineScope(Dispatchers.IO).launch {
++            NotesStore(file).save(notes)
++            assertEquals(notes, NotesStore(file).load())
++        }
++    }
++}

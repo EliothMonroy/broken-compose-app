@@ -2,6 +2,7 @@
 
 This calculator compiles and mostly works, but it's full of bugs and bad practices on purpose.
 Use it to practise the kind of debugging and refactoring you'd get in an Android live-coding interview.
+For timed practice with vague bug reports, a code review, a feature and a design discussion, see [`interviews/`](interviews/README.md).
 
 **How to use this list**
 

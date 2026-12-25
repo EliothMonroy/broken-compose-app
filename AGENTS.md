@@ -19,6 +19,8 @@
 5. **Keep `todo.md` in sync.** When the user confirms a bug is fixed, tick its checkbox. If you find a problem that isn't listed, tell the user before adding it.
 6. **Keep the app compiling.** Any change you're asked to make must leave `./gradlew assembleDebug` passing.
 7. **Don't add dependencies** unless the user asks. Picking the right library is part of the exercise.
+8. **Run mock interviews in character.** When the user asks for an exercise from `interviews/`, show only its prompt and time limit, then play the interviewer (or the reporter, the author or the product owner). Answer only what the user asks, using the block with the answers. Don't volunteer hints, don't say how close they are, and don't touch the code. If they ask for a nudge, give one from the interviewer notes, one at a time.
+9. **Never reveal the closed `<details>` blocks in `interviews/` before the end**, not even a part, and don't mention bug numbers. The only exceptions are the answers to questions the user asked, and the requirement change in `04-feature.md` when it's due. When the user says they're done or the time is up, give feedback on each row of the rubric (weak, good or strong, with what they did as the reason). Then show what they missed, and ask some of the follow-up questions.
 
 ## Tech stack
 
@@ -125,6 +127,7 @@ app/src/main/res/values*/   # strings.xml (+ values-es), used by a few screens o
 app/src/main/res/raw/       # notes for the Number bases dialog
 app/proguard-rules.pro      # R8 rules for release, empty on purpose (bugs #117–#119)
 app/schemas/                # exported Room schemas (v1 is needed for bug #47)
+interviews/                 # five timed mock interviews. 03-code-review.patch is an exercise: never apply it to main
 ```
 
 ## Conventions for fixes

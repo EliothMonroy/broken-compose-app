@@ -37,6 +37,10 @@ A Jetpack Compose calculator for Android that is **broken on purpose**. It has 1
 
 `todo.md` also has a build exercise (migrating to a version catalog), a list of bad practices to refactor, and some stretch goals.
 
+## Mock interviews
+
+[`interviews/`](interviews/README.md) has five timed exercises that are closer to a real interview than a list of bugs: two vague bug reports, a pull request to review, a feature to build, and a design discussion. Each one has a scoring table and closed blocks with the answers. Its README explains how to do them alone, with a friend, or with an AI assistant as the interviewer.
+
 ## Build and run
 
 You need JDK 17 or newer and the Android SDK (API 36). Android Studio sets both up for you.
