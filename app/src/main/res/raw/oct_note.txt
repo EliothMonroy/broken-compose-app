@@ -1,0 +1,1 @@
+One octal digit is three bits. Linux file permissions like 755 use it.

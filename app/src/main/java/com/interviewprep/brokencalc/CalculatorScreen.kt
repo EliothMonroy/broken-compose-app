@@ -137,6 +137,7 @@ fun CalculatorScreen() {
     TipSplitHost(displayText)
     PriceListHost(vm)
     CloudSyncHost()
+    NumberBasesHost(displayText)
 }
 
 @Composable
@@ -188,7 +189,7 @@ fun CalcButton(label: String, vm: CalculatorViewModel, modifier: Modifier, heigh
             .clip(RoundedCornerShape(16.dp))
             .background(bg.copy(alpha = glow))
             .combinedClickable(
-                onLongClick = if (label == "MR") { { showConstants = true } } else if (label == "%") { { showTipSplit = true } } else if (label == "M+") { { showPriceList = true } } else if (label == "M−") { { showCloudSync = true } } else null
+                onLongClick = if (label == "MR") { { showConstants = true } } else if (label == "%") { { showTipSplit = true } } else if (label == "M+") { { showPriceList = true } } else if (label == "M−") { { showCloudSync = true } } else if (label == "±") { { showNumberBases = true } } else null
             ) {
                 if (appEntryPoint().settingsStore().hapticsEnabled) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)

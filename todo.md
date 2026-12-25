@@ -1381,6 +1381,81 @@ Good to know:
 - [ ] Do the upload with WorkManager, so it finishes even if the user closes the app. Where do you keep the idempotency key between attempts?
 - [ ] Send only the entries that are new since the last upload. What has to change in the API to make that safe?
 
+## Release builds and R8
+
+Long-press `±` on the keypad to open **Number bases**. It shows the number on the display in hexadecimal, binary or octal, with a short note about the base. **More formats** adds Roman numerals and base 36. The code is in `NumberBases.kt` and `NumberBasesDialog.kt`.
+
+Everything here works in the debug build. These bugs only show up in the **release** build, which is the one your users get. A release build runs R8, which removes code it thinks nobody uses and gives short new names to the rest. It also removes unused resources. The settings are in `app/build.gradle.kts` and `app/proguard-rules.pro`. Release is signed with the debug key here, so you can install it like a debug build:
+
+```bash
+./gradlew installRelease
+adb shell am start -n com.interviewprep.brokencalc/.MainActivity
+```
+
+Good to know:
+
+- In Android Studio, pick **release** in the **Build Variants** window. After every fix, test the release build again, not only debug.
+- A release build isn't debuggable. You can't attach the debugger, and `adb shell run-as com.interviewprep.brokencalc …` doesn't work, so you can't read the app's files or preferences. `Log.d` and logcat still work. The other sections use `run-as` in a few steps, so go back to `./gradlew installDebug` for those.
+- `adb logcat -b crash` shows only crashes, so the log spam from #31 can't hide them.
+- R8 writes reports to `app/build/outputs/mapping/release/`. `mapping.txt` has the old and new name of every class and method.
+- `retrace` turns an obfuscated stack trace back into real names. It comes with the SDK command-line tools (in Android Studio: **SDK Manager** > **SDK Tools** > **Android SDK Command-line Tools**):
+
+  ```bash
+  $ANDROID_HOME/cmdline-tools/latest/bin/retrace app/build/outputs/mapping/release/mapping.txt crash.txt
+  ```
+
+  If you don't have it, Gradle has already downloaded a copy:
+
+  ```bash
+  java -cp "$(find ~/.gradle/caches/modules-2 -name 'builder-8.13.2.jar' | head -1)" com.android.tools.r8.retrace.Retrace app/build/outputs/mapping/release/mapping.txt crash.txt
+  ```
+
+> ⚠️ Every release build overwrites `mapping.txt`. It only fits the APK from the same build, so retrace a crash **before** you change code and build again. Also, the calculator clears its display after 30 seconds (#30), and then the open dialog shows `0`.
+
+- [ ] **117. "More formats" crashes the app, and the stack trace is unreadable** · Hard *(release build only)*
+  - Steps: install the release build. Run `adb logcat -b crash -c`. Type `255`, long-press `±` and tap **More formats**. Save the crash with `adb logcat -b crash -d -v raw > crash.txt`. Start from that file, not from the source code: use `retrace` (see above) to find the line that crashed.
+  - Expected: two more lines, `Roman: CCLV` and `Base 36: 73`, like in the debug build.
+  - Actual: the app crashes. The last `Caused by:` in `crash.txt` is `java.lang.NoSuchMethodException: n5.v3.<init> []`, and the lines under it look like `at a0.l.b(r8-map-id-…:276)`. No class, method or file name from this app is readable. The short names can be different in your build.
+  <details><summary>Hint 1: where to look</summary>In the retraced file, find the first line that belongs to this app. <code>retrace</code> doesn't translate the short class name inside the exception message, so look that one up yourself: <code>grep -e "-> n5.v3:" app/build/outputs/mapping/release/mapping.txt</code>. What does <code>&lt;init&gt;</code> mean, and which code in the app asks for it?</details>
+  <details><summary>Hint 2: cause and fix</summary>The trace leads to <code>extraLines()</code> in <code>NumberBases.kt</code>, and the class is <code>RomanFormat</code>. <code>&lt;init&gt;</code> is its constructor. The app only creates the formats with reflection: <code>type.getDeclaredConstructor().newInstance()</code>. R8 reads your code, but it can't see which constructor that line calls. Nobody else calls <code>RomanFormat()</code>, so R8 removes the constructor as unused code. You can see it in <code>usage.txt</code>, next to <code>mapping.txt</code>, which lists everything R8 removed. The best fix is to not use reflection: <code>val extraFormats = listOf(RomanFormat(), Base36Format())</code>. Then R8 sees the constructor calls. If you want to create them later, use a list of functions: <code>listOf(::RomanFormat, ::Base36Format)</code>. If you can't avoid reflection, add a small rule to <code>proguard-rules.pro</code>: <code>-keepclassmembers class * implements com.interviewprep.brokencalc.ExtraFormat { &lt;init&gt;(); }</code>. Don't keep the whole package and don't turn R8 off. That hides the problem and makes the app bigger.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>What do <code>-keep</code>, <code>-keepclassmembers</code> and <code>-keepnames</code> each protect? When would you use <code>@Keep</code>? What would change with <code>Class.forName("com.interviewprep.brokencalc." + name)</code>? With AGP 8, <code>-keep class X</code> also keeps the constructor without parameters. With AGP 9 it doesn't any more: how would you find out before your users do? Hilt, Room and Retrofit use generated code or reflection too, so why do they work here without any rules from you? Where do you keep the <code>mapping.txt</code> of each version you ship, and how does Play Console or Crashlytics get it?</details>
+
+- [ ] **118. Number bases forgets the base you picked** · Medium *(release build only)*
+  - Steps: install the release build. Type `255`, long-press `±` and tap **BIN**. Tap **Close**, then long-press `±` again.
+  - Expected: the dialog opens with **BIN** selected and shows `11111111`, like in the debug build.
+  - Actual: it opens with **HEX** selected and shows `FF`. It's the same with **OCT**, and after you restart the app. Nothing crashes, and logcat says nothing about it.
+  <details><summary>Hint 1: where to look</summary>Look at <code>saveBase()</code> and <code>loadBase()</code> in <code>NumberBases.kt</code>. Which text goes into the preferences? Don't guess it from the source code: add a <code>Log.d</code> and read it in the release build.</details>
+  <details><summary>Hint 2: cause and fix</summary><code>saveBase()</code> saves <code>javaClass.simpleName</code>. In debug that's <code>Binary</code>. In release R8 has renamed the class, so it saves something like <code>m</code>. But <code>loadBase()</code> compares with the text <code>"Binary"</code>, and R8 doesn't change text. Nothing matches, so it returns <code>Hex</code>. A class name is not data: it can change in every build. Save a value that you choose and never change, for example an <code>id</code> or the <code>title</code> (<code>"BIN"</code>), and read it with <code>allBases.firstOrNull { it.title == saved } ?: Hex</code>. A <code>-keepnames</code> rule also makes the bug go away, but then the saved value still breaks when somebody renames the class.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>What happens to people who already have the old value saved when you ship the fix? Is it safe to save the <code>name</code> of an enum value? And its <code>ordinal</code>? Imagine that <code>loadBase()</code> also compared with <code>Binary.javaClass.simpleName</code>. It would work in every test on one build, so when would it break? Where else do apps use class names as data (analytics events, log tags, JSON)? How could <code>loadBase()</code> make this kind of problem easier to notice?</details>
+
+- [ ] **119. The note about each base is missing** · Medium *(release build only)*
+  - Steps: install the release build. Type `255`, long-press `±` and look under the result. Tap **BIN** and **OCT** too.
+  - Expected: a grey note under each result, for example "Two hex digits are exactly one byte. Colours and memory addresses use it." for HEX, like in the debug build.
+  - Actual: there's no note for any base. Nothing crashes, and logcat says nothing about it.
+  <details><summary>Hint 1: where to look</summary>The three notes are text files in <code>app/src/main/res/raw</code>. How does <code>baseNote()</code> in <code>NumberBases.kt</code> find them, and what does it do when it can't? Then look for the files in the release APK (<b>Build</b> > <b>Analyze APK</b>).</details>
+  <details><summary>Hint 2: cause and fix</summary>The files aren't in the release APK. <code>isShrinkResources = true</code> removes every resource that nobody seems to use, and <code>app/build/outputs/mapping/release/resources.txt</code> says <code>raw/hex_note : reachable=false</code>. The code builds the name while the app runs (<code>base.title.lowercase() + "_note"</code>) and asks <code>getIdentifier()</code> for it, so there's no <code>R.raw.hex_note</code> in the code for the shrinker to find. <code>getIdentifier()</code> then returns <code>0</code>, and the code treats that as "this base has no note". Use the real ids: give <code>NumberBase</code> a <code>val note: Int</code> with <code>R.raw.hex_note</code> and so on. Now the compiler checks them too. If the name must be dynamic, add <code>res/raw/keep.xml</code> with <code>&lt;resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/*_note" /&gt;</code>.</details>
+  <details><summary>Follow-up questions (open after you've solved it)</summary>Rename the files to <code>note_hex</code>, <code>note_bin</code> and <code>note_oct</code>, and build the name with <code>"note_" + …</code>. Now the bug is gone without a fix. Why? (Read <code>resources.txt</code>.) Would you trust that? What does <code>tools:shrinkMode="strict"</code> do? Why can't you use <code>isShrinkResources</code> without <code>isMinifyEnabled</code>? What did lint say about these three files? Which other names does nobody check at build time (deep links, font names from a server)?</details>
+
+**Bad practices in this area**
+
+- [ ] Reflection and class names do the work of a simple list or an `enum`. Normal code would be shorter, and the compiler and R8 could check it.
+- [ ] Problems are hidden instead of reported: `baseNote()` returns an empty text for a missing file, and `loadBase()` returns `Hex` for a value it doesn't know. A log line would have shown both bugs quickly.
+- [ ] `@SuppressLint("DiscouragedApi")` hides the lint warning about `getIdentifier()`.
+- [ ] `baseNote()` opens and reads a file on the main thread, on every recomposition. It also never closes it.
+- [ ] The notes are English text files in `res/raw`, so they can't be translated with the other strings. The rest of the text in the dialog is hard-coded.
+- [ ] The UI model reads `MainActivity.prefs` directly, so you can't test `loadBase()` without an Activity.
+- [ ] Release is signed with the debug key. That's fine for practice, but Google Play doesn't accept it. A real key must not be in the repo.
+- [ ] `checkReleaseBuilds = false` turns off the lint check that normally runs with every release build. Turn it on again and see what it finds.
+- [ ] Nobody tests the release build. The comment in `proguard-rules.pro` says that no rules are needed, and nobody checked.
+- [ ] One more hidden long-press with a global flag (`showNumberBases`) and no accessibility action.
+
+**Stretch goals**
+
+- [ ] Make a check that would have caught all three bugs: run a small UI test against a minified build. Look at `testBuildType`, or add a third build type that is minified like release. Which keep rules do the tests themselves need?
+- [ ] Prepare for AGP 9: add `android.r8.strictFullModeForKeepRules=true` and `android.r8.optimizedResourceShrinking=true` to `gradle.properties`, build release and test the app again. They're the default in AGP 9.
+- [ ] Compare the size of the debug and release APKs with **Analyze APK**. How much smaller does R8 make the code, and how much of the rest is resources?
+- [ ] Read a real signing key from environment variables or `local.properties`, and use the debug key only when it isn't there.
+
 ## Build setup
 
 This one isn't a bug: the app works the same before and after. But "how do you manage dependencies in a multi-module project?" is a common interview question, and this build is a good example of what goes wrong without a plan. There's no `gradle/libs.versions.toml`. `app/build.gradle.kts` has 37 dependencies with a hard-coded version, and the root `build.gradle.kts` has 7 plugins, each with its own version. Many versions are copied by hand: Room `2.7.2` and Hilt `2.57.1` each appear five times across the two files and lifecycle `2.9.2` four times, Kotlin `2.2.10` is in three plugins and inside the KSP version, and the Compose BOM version is written twice.
